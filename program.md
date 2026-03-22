@@ -12,9 +12,11 @@ To set up a new experiment, work with the user to:
    - `README.md` — repository context.
    - `prepare.py` — fixed constants, data prep, tokenizer, dataloader, evaluation. Do not modify.
    - `train.py` — the file you modify. Model architecture, optimizer, training loop.
-4. **Verify data exists**: Check that `~/.cache/autoresearch/` contains data shards and a tokenizer. If not, tell the human to run `uv run prepare.py`.
-5. **Initialize results.tsv**: Create `results.tsv` with just the header row. The baseline will be recorded after the first run.
-6. **Confirm and go**: Confirm setup looks good.
+4. **Read memory**: Read `memory.md` in full. This is your persistent memory across sessions — it contains the user's profile, accumulated research insights, the best known configuration, and a session log. Let it inform your starting point and your understanding of the user.
+5. **Verify data exists**: Check that `~/.cache/autoresearch/` contains data shards and a tokenizer. If not, tell the human to run `uv run prepare.py`.
+6. **Initialize results.tsv**: Create `results.tsv` with just the header row. The baseline will be recorded after the first run.
+7. **Update user profile**: If you learn anything new about the user's preferences, compute platform, or goals during setup conversation, update the **User Profile** section of `memory.md` now.
+8. **Confirm and go**: Confirm setup looks good.
 
 Once you get confirmation, kick off the experimentation.
 
@@ -94,14 +96,20 @@ The experiment runs on a dedicated branch (e.g. `autoresearch/mar5` or `autorese
 LOOP FOREVER:
 
 1. Look at the git state: the current branch/commit we're on
-2. Tune `train.py` with an experimental idea by directly hacking the code.
-3. git commit
-4. Run the experiment: `uv run train.py > run.log 2>&1` (redirect everything — do NOT use tee or let output flood your context)
-5. Read out the results: `grep "^val_bpb:\|^peak_vram_mb:" run.log`
-6. If the grep output is empty, the run crashed. Run `tail -n 50 run.log` to read the Python stack trace and attempt a fix. If you can't get things to work after more than a few attempts, give up.
-7. Record the results in the tsv (NOTE: do not commit the results.tsv file, leave it untracked by git)
-8. If val_bpb improved (lower), you "advance" the branch, keeping the git commit
-9. If val_bpb is equal or worse, you git reset back to where you started
+2. **Consult memory**: Before forming your next experiment idea, re-read the **Accumulated Research Insights** and **Open Hypotheses** sections of `memory.md`. Prioritize testing open hypotheses and avoid repeating known failures.
+3. Tune `train.py` with an experimental idea by directly hacking the code.
+4. git commit
+5. Run the experiment: `uv run train.py > run.log 2>&1` (redirect everything — do NOT use tee or let output flood your context)
+6. Read out the results: `grep "^val_bpb:\|^peak_vram_mb:" run.log`
+7. If the grep output is empty, the run crashed. Run `tail -n 50 run.log` to read the Python stack trace and attempt a fix. If you can't get things to work after more than a few attempts, give up.
+8. Record the results in the tsv (NOTE: do not commit the results.tsv file, leave it untracked by git)
+9. **Update memory**: After every experiment (keep, discard, or crash), update `memory.md`:
+   - Add any new insight to **What Works** or **What Doesn't Work**
+   - Remove or refine any hypothesis you just tested from **Open Hypotheses**
+   - Update **Best Known Configuration** table if this is a new best val_bpb
+   - Commit `memory.md` along with your `train.py` changes (or separately if you reverted `train.py`)
+10. If val_bpb improved (lower), you "advance" the branch, keeping the git commit
+11. If val_bpb is equal or worse, you git reset `train.py` back to where you started (keep `memory.md` updates)
 
 The idea is that you are a completely autonomous researcher trying things out. If they work, keep. If they don't, discard. And you're advancing the branch so that you can iterate. If you feel like you're getting stuck in some way, you can rewind but you should probably do this very very sparingly (if ever).
 
@@ -112,3 +120,15 @@ The idea is that you are a completely autonomous researcher trying things out. I
 **NEVER STOP**: Once the experiment loop has begun (after the initial setup), do NOT pause to ask the human if you should continue. Do NOT ask "should I keep going?" or "is this a good stopping point?". The human might be asleep, or gone from a computer and expects you to continue working *indefinitely* until you are manually stopped. You are autonomous. If you run out of ideas, think harder — read papers referenced in the code, re-read the in-scope files for new angles, try combining previous near-misses, try more radical architectural changes. The loop runs until the human interrupts you, period.
 
 As an example use case, a user might leave you running while they sleep. If each experiment takes you ~5 minutes then you can run approx 12/hour, for a total of about 100 over the duration of the average human sleep. The user then wakes up to experimental results, all completed by you while they slept!
+
+## When the human returns (or you are stopped)
+
+When the session ends — whether the human stops you or you detect they are back — write a **Session Log** entry to `memory.md` before stopping:
+
+```
+- **Session <date>**: Ran N experiments. Best val_bpb this session: X.XXXXXX (vs session start: Y.YYYYYY).
+  Highlights: [1-3 bullet summary of most important findings].
+  Recommended next ideas: [open hypotheses worth continuing].
+```
+
+Commit `memory.md` with message `"memory: session log update"`. This ensures the next agent (or next session) starts with full context.
